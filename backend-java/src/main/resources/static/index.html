@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#1D1D1F" />
+  <meta name="description" content="Krikbuzz Live — AI-powered real-time cricket match centre." />
+  <title>Krikbuzz Live · AI Cricket Match Centre</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="/assets/icon.svg" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <!-- Sticky Translucent Glass Navigation -->
+  <header class="glass-nav" role="banner">
+    <div class="nav-inner">
+      <div class="nav-left">
+        <a href="#home" class="brand" data-nav="home" aria-label="Krikbuzz Live Home">
+          <img src="/assets/icon.svg" alt="" class="brand-icon" width="28" height="28" />
+          <span class="brand-name">Krikbuzz Live</span>
+        </a>
+
+        <nav class="primary-nav" aria-label="Primary navigation">
+          <button type="button" class="nav-link active" data-nav="home" data-tab="live-feed">Home</button>
+          <button type="button" class="nav-link" data-nav="live" data-tab="live-feed">Live Match</button>
+          <button type="button" class="nav-link" data-nav="predictions" data-tab="predictions">Predictions</button>
+          <button type="button" class="nav-link" data-nav="leaderboard" data-tab="leaderboard">Leaderboard</button>
+          <button type="button" class="nav-link" data-nav="community" data-tab="fan-chat">Fan Community</button>
+        </nav>
+      </div>
+
+      <div class="nav-right">
+        <div id="ws-status-pill" class="ws-pill ws-connecting" role="status" aria-live="polite" title="Realtime WebSocket Status">
+          <span class="ws-dot" aria-hidden="true"></span>
+          <span id="ws-status-text">Connecting</span>
+          <span id="ws-seq-badge" class="ws-seq tabular">seq 0</span>
+        </div>
+
+        <button type="button" id="wicket-alerts-btn" class="pill-btn pill-ghost icon-btn" aria-pressed="false" title="Toggle Wicket Alerts">
+          <span aria-hidden="true">🔔</span>
+          <span class="hide-sm">Alerts</span>
+        </button>
+
+        <div id="auth-guest-actions" class="auth-actions">
+          <button type="button" id="open-login-btn" class="pill-btn pill-ghost">Login</button>
+          <button type="button" id="open-signup-btn" class="pill-btn pill-primary">Signup</button>
+        </div>
+
+        <div id="auth-user-actions" class="auth-actions hidden">
+          <button type="button" id="admin-sim-btn" class="pill-btn pill-warning hidden" title="Simulate Immediate Ball (Admin)">
+            +1 Ball
+          </button>
+          <div class="user-chip" id="user-profile-chip" aria-label="Signed in user">
+            <span class="user-avatar" id="user-avatar-initials">F</span>
+            <span class="user-meta">
+              <span class="user-name" id="user-display-name">Fan</span>
+              <span class="user-role" id="user-display-role">fan</span>
+            </span>
+          </div>
+          <button type="button" id="logout-btn" class="pill-btn pill-ghost">Logout</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Offline / Wicket Banner -->
+  <div id="offline-banner" class="status-banner hidden" role="alert">
+    Offline mode active — showing last cached scorecard. Reconnecting automatically when network returns.
+  </div>
+
+  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <main id="main-content" class="container">
+    <!-- Hero Live Scoreboard -->
+    <section class="scoreboard-card" aria-label="Live Match Scoreboard">
+      <div class="scoreboard-top">
+        <div class="match-meta">
+          <span id="match-live-badge" class="live-badge">
+            <span class="pulse-dot" aria-hidden="true"></span>
+            <span id="match-status-label">LIVE</span>
+          </span>
+          <span id="match-title" class="match-title">Loading match…</span>
+        </div>
+        <div class="match-innings-meta">
+          <span id="innings-badge" class="innings-pill">Innings 1</span>
+          <span id="target-badge" class="target-pill hidden">Target —</span>
+        </div>
+      </div>
+
+      <div class="scoreboard-main">
+        <div class="team-score-block">
+          <div class="team-header">
+            <span id="batting-team-badge" class="team-flag">IND</span>
+            <div>
+              <div id="batting-team-name" class="team-full-name">India</div>
+              <div id="bowling-team-sub" class="team-vs-sub">vs Australia</div>
+            </div>
+          </div>
+          <div class="score-hero tabular" aria-live="polite">
+            <span id="score-runs-wickets">—/—</span>
+            <span class="score-overs-wrap">
+              <span class="score-label">Overs</span>
+              <span id="score-overs" class="score-overs">—.—</span>
+            </span>
+          </div>
+          <p id="match-result-text" class="result-note hidden"></p>
+        </div>
+
+        <div class="metrics-grid tabular">
+          <div class="metric-tile">
+            <span class="metric-label">Run Rate</span>
+            <span id="metric-crr" class="metric-value">0.00</span>
+          </div>
+          <div class="metric-tile" id="metric-rrr-tile">
+            <span class="metric-label">Req. Rate</span>
+            <span id="metric-rrr" class="metric-value">—</span>
+          </div>
+          <div class="metric-tile">
+            <span class="metric-label">Extras</span>
+            <span id="metric-extras" class="metric-value">0</span>
+          </div>
+          <div class="metric-tile">
+            <span class="metric-label">1st Innings</span>
+            <span id="metric-inn1" class="metric-value">—</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Current Crease & Bowler -->
+      <div class="crease-strip">
+        <div class="crease-card">
+          <span class="crease-role">Batting</span>
+          <div id="crease-batters" class="crease-players tabular">Waiting for ball data…</div>
+        </div>
+        <div class="crease-card">
+          <span class="crease-role">Bowling</span>
+          <div id="crease-bowler" class="crease-players tabular">—</div>
+        </div>
+        <div class="crease-card recent-balls-card">
+          <span class="crease-role">Recent Deliveries</span>
+          <div id="recent-balls-strip" class="recent-balls-strip tabular" aria-label="Recent deliveries"></div>
+        </div>
+      </div>
+
+      <!-- Collapsible Scorecard & AI Innings Summary -->
+      <div class="scoreboard-footer">
+        <button type="button" id="toggle-scorecard-btn" class="pill-btn pill-ghost" aria-expanded="false">
+          View Full Scorecard
+        </button>
+        <button type="button" id="generate-summary-btn" class="pill-btn pill-secondary">
+          AI Innings Highlights
+        </button>
+      </div>
+
+      <div id="ai-summary-panel" class="ai-summary-panel hidden" aria-live="polite">
+        <div class="ai-summary-header">
+          <span class="ai-chip">AI Innings Summary</span>
+          <span id="ai-summary-source" class="muted-meta"></span>
+        </div>
+        <p id="ai-summary-text" class="ai-summary-text"></p>
+        <ul id="ai-summary-highlights" class="ai-highlights-list"></ul>
+      </div>
+
+      <div id="full-scorecard-panel" class="full-scorecard hidden">
+        <div class="scorecard-columns">
+          <div>
+            <h3 class="subtable-title">Batting</h3>
+            <div class="table-wrap">
+              <table class="data-table tabular">
+                <thead>
+                  <tr>
+                    <th>Batter</th>
+                    <th>R</th>
+                    <th>B</th>
+                    <th>4s</th>
+                    <th>6s</th>
+                    <th>SR</th>
+                  </tr>
+                </thead>
+                <tbody id="batting-table-body"></tbody>
+              </table>
+            </div>
+          </div>
+          <div>
+            <h3 class="subtable-title">Bowling</h3>
+            <div class="table-wrap">
+              <table class="data-table tabular">
+                <thead>
+                  <tr>
+                    <th>Bowler</th>
+                    <th>O</th>
+                    <th>R</th>
+                    <th>W</th>
+                    <th>Econ</th>
+                  </tr>
+                </thead>
+                <tbody id="bowling-table-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Five Interactive Application Sections -->
+    <section class="workspace-section" aria-label="Match Centre Interactive Tabs">
+      <div class="tab-bar" role="tablist" aria-label="Match Centre Views">
+        <button type="button" role="tab" id="tab-btn-live-feed" class="tab-btn active" data-tab="live-feed" aria-selected="true" aria-controls="panel-live-feed">
+          Live Feed
+        </button>
+        <button type="button" role="tab" id="tab-btn-predictions" class="tab-btn" data-tab="predictions" aria-selected="false" aria-controls="panel-predictions">
+          Predictions
+        </button>
+        <button type="button" role="tab" id="tab-btn-leaderboard" class="tab-btn" data-tab="leaderboard" aria-selected="false" aria-controls="panel-leaderboard">
+          Leaderboard
+        </button>
+        <button type="button" role="tab" id="tab-btn-fan-chat" class="tab-btn" data-tab="fan-chat" aria-selected="false" aria-controls="panel-fan-chat">
+          Fan Chat
+        </button>
+        <button type="button" role="tab" id="tab-btn-ask-match" class="tab-btn" data-tab="ask-match" aria-selected="false" aria-controls="panel-ask-match">
+          Ask the Match
+        </button>
+      </div>
+
+      <!-- 1. LIVE FEED -->
+      <div id="panel-live-feed" class="tab-panel active" role="tabpanel" aria-labelledby="tab-btn-live-feed">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Ball-by-Ball Commentary</h2>
+            <p class="panel-subtitle">Real-time deliveries persisted before broadcast, enriched asynchronously by Gemini AI.</p>
+          </div>
+          <span id="feed-count-badge" class="count-pill tabular">0 balls</span>
+        </div>
+        <div id="live-feed-list" class="feed-list" aria-live="polite"></div>
+      </div>
+
+      <!-- 2. PREDICTIONS -->
+      <div id="panel-predictions" class="tab-panel hidden" role="tabpanel" aria-labelledby="tab-btn-predictions">
+        <div class="two-col-grid">
+          <div class="surface-card">
+            <h2 class="panel-title">Over Runs Prediction</h2>
+            <p class="panel-subtitle">Predict runs before an over starts. Exact bucket: +10 pts · Adjacent bucket: +3 pts.</p>
+
+            <form id="prediction-form" class="stacked-form" novalidate>
+              <div class="form-row-2">
+                <label class="field-group">
+                  <span class="field-label">Innings</span>
+                  <select id="pred-innings" class="input-control">
+                    <option value="1">Innings 1</option>
+                    <option value="2">Innings 2</option>
+                  </select>
+                </label>
+
+                <label class="field-group">
+                  <span class="field-label">Over (1–20)</span>
+                  <select id="pred-over" class="input-control"></select>
+                </label>
+              </div>
+
+              <div class="field-group">
+                <span class="field-label">Runs Bucket</span>
+                <div class="bucket-selector" role="radiogroup" aria-label="Select runs bucket">
+                  <button type="button" class="bucket-pill active" data-bucket="0-5" aria-pressed="true">
+                    <strong>0–5</strong>
+                    <span>Tight over</span>
+                  </button>
+                  <button type="button" class="bucket-pill" data-bucket="6-10" aria-pressed="false">
+                    <strong>6–10</strong>
+                    <span>Balanced</span>
+                  </button>
+                  <button type="button" class="bucket-pill" data-bucket="11+" aria-pressed="false">
+                    <strong>11+</strong>
+                    <span>Big over</span>
+                  </button>
+                </div>
+              </div>
+
+              <div id="pred-lock-notice" class="inline-notice hidden"></div>
+              <div id="pred-feedback" class="inline-feedback hidden" role="status"></div>
+
+              <button type="submit" id="pred-submit-btn" class="pill-btn pill-primary full-width">
+                Submit Prediction
+              </button>
+            </form>
+          </div>
+
+          <div class="surface-card">
+            <div class="panel-header-compact">
+              <h2 class="panel-title">Your Prediction History</h2>
+              <span id="pred-total-points" class="count-pill tabular">0 pts</span>
+            </div>
+            <div id="prediction-history-empty" class="empty-state">
+              Sign in and submit an over prediction to track lock state, outcomes, and points.
+            </div>
+            <div id="prediction-history-wrap" class="table-wrap hidden">
+              <table class="data-table tabular">
+                <thead>
+                  <tr>
+                    <th>Inn / Over</th>
+                    <th>Pick</th>
+                    <th>Actual</th>
+                    <th>Status</th>
+                    <th>Pts</th>
+                  </tr>
+                </thead>
+                <tbody id="prediction-history-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. LEADERBOARD -->
+      <div id="panel-leaderboard" class="tab-panel hidden" role="tabpanel" aria-labelledby="tab-btn-leaderboard">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Live Prediction Leaderboard</h2>
+            <p class="panel-subtitle">Automatically updates after every completed over.</p>
+          </div>
+          <button type="button" id="refresh-leaderboard-btn" class="pill-btn pill-ghost">Refresh</button>
+        </div>
+        <div id="leaderboard-empty" class="empty-state hidden">No scored or active predictions yet. Be the first on the board.</div>
+        <div id="leaderboard-list" class="leaderboard-list tabular"></div>
+      </div>
+
+      <!-- 4. FAN CHAT -->
+      <div id="panel-fan-chat" class="tab-panel hidden" role="tabpanel" aria-labelledby="tab-btn-fan-chat">
+        <div class="surface-card chat-shell">
+          <div class="panel-header-compact">
+            <div>
+              <h2 class="panel-title">Fan Community Chat</h2>
+              <p class="panel-subtitle">AI-moderated live chat · Limit: 5 messages every 10 seconds.</p>
+            </div>
+          </div>
+
+          <div id="chat-messages-box" class="chat-messages" aria-live="polite"></div>
+
+          <div id="chat-feedback" class="inline-feedback hidden" role="alert"></div>
+
+          <form id="chat-form" class="chat-composer" novalidate>
+            <input
+              type="text"
+              id="chat-input"
+              class="input-control"
+              maxlength="400"
+              placeholder="Share your reaction to the match…"
+              aria-label="Fan chat message"
+            />
+            <button type="submit" id="chat-send-btn" class="pill-btn pill-primary">Send</button>
+          </form>
+        </div>
+      </div>
+
+      <!-- 5. ASK THE MATCH -->
+      <div id="panel-ask-match" class="tab-panel hidden" role="tabpanel" aria-labelledby="tab-btn-ask-match">
+        <div class="surface-card ask-shell">
+          <div class="panel-header-compact">
+            <div class="ask-header-title">
+              <div class="ai-avatar" aria-hidden="true">✦</div>
+              <div>
+                <h2 class="panel-title">Ask the Match</h2>
+                <p class="panel-subtitle">Strictly grounded in live database match facts · Temperature 0.1</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="suggested-chips" aria-label="Suggested match questions">
+            <button type="button" class="chip-btn" data-question="Who is the top scorer?">Who is the top scorer?</button>
+            <button type="button" class="chip-btn" data-question="What is the current score?">What is the current score?</button>
+            <button type="button" class="chip-btn" data-question="How many wickets have fallen?">How many wickets have fallen?</button>
+            <button type="button" class="chip-btn" data-question="What is the current run rate?">What is the current run rate?</button>
+            <button type="button" class="chip-btn" data-question="Who has taken the most wickets?">Who has taken the most wickets?</button>
+            <button type="button" class="chip-btn" data-question="Summarise this innings.">Summarise this innings.</button>
+          </div>
+
+          <div id="ask-history" class="ask-history" aria-live="polite">
+            <div class="ask-bubble ask-ai">
+              <div class="ask-bubble-avatar" aria-hidden="true">✦</div>
+              <div class="ask-bubble-body">
+                Ask me anything about the live India vs Australia match — scores, run rates, top batters, wicket-takers, or an innings summary.
+              </div>
+            </div>
+          </div>
+
+          <form id="ask-form" class="chat-composer" novalidate>
+            <input
+              type="text"
+              id="ask-input"
+              class="input-control"
+              maxlength="400"
+              placeholder="Ask about live scores, batters, bowlers, or overs…"
+              aria-label="Ask the Match question"
+            />
+            <button type="button" id="voice-ask-btn" class="pill-btn pill-ghost icon-btn" title="Voice Ask the Match" aria-label="Voice Ask">
+              🎙️
+            </button>
+            <button type="submit" id="ask-submit-btn" class="pill-btn pill-primary">Ask</button>
+          </form>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Authentication Modal -->
+  <div id="auth-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="auth-modal-title" class="panel-title">Sign in to Krikbuzz Live</h2>
+        <button type="button" id="close-auth-modal" class="icon-close" aria-label="Close authentication modal">✕</button>
+      </div>
+
+      <div class="auth-mode-switch" role="tablist">
+        <button type="button" id="mode-login-btn" class="mode-btn active" data-mode="login">Login</button>
+        <button type="button" id="mode-signup-btn" class="mode-btn" data-mode="signup">Signup</button>
+      </div>
+
+      <form id="auth-form" class="stacked-form" novalidate>
+        <label id="auth-name-group" class="field-group hidden">
+          <span class="field-label">Full Name</span>
+          <input type="text" id="auth-name" class="input-control" autocomplete="name" placeholder="e.g. Aarav Sharma" />
+        </label>
+
+        <label class="field-group">
+          <span class="field-label">Email</span>
+          <input type="email" id="auth-email" class="input-control" autocomplete="email" placeholder="you@example.com" required />
+        </label>
+
+        <label class="field-group">
+          <span class="field-label">Password</span>
+          <div class="password-wrap">
+            <input type="password" id="auth-password" class="input-control" autocomplete="current-password" placeholder="At least 6 characters" required />
+            <button type="button" id="toggle-password-btn" class="toggle-pw-btn" aria-label="Show password">Show</button>
+          </div>
+        </label>
+
+        <div id="auth-error" class="inline-feedback feedback-error hidden" role="alert"></div>
+
+        <button type="submit" id="auth-submit-btn" class="pill-btn pill-primary full-width">Login</button>
+      </form>
+    </div>
+  </div>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>
